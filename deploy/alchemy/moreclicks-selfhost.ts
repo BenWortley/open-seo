@@ -2,29 +2,22 @@
 // alchemy.run.ts so upstream merges touch as little of the stack as possible.
 // See docs/maintainers/moreclicks-selfhost.md.
 
-/** The only hostname the selfhost stage serves; undefined for other stages. */
-export const customDomainFor = (stage: string) =>
-  stage === "selfhost" ? "seo.moreclicks.co.uk" : undefined;
-
-/** Hostnames the stage's Access application covers besides workers.dev. */
-export const extraAccessDomains = (stage: string) => {
-  const domain = customDomainFor(stage);
-  return domain ? [domain] : undefined;
-};
+/** Custom domain for the stage, falling back to `seo.moreclicks.co.uk` on selfhost. */
+export const resolveCustomDomain = (stage: string, configured: string) =>
+  configured || (stage === "selfhost" ? "seo.moreclicks.co.uk" : "");
 
 /**
- * App Worker URL and limit settings. selfhost turns off workers.dev and
- * preview URLs (`url: false`) and, on Workers Paid, sets its limits so
- * rank-check workflows don't keep the Free allowance. Other self-host stages
- * may run on the Free plan, which rejects configurable CPU limits, so they get
- * the plan default.
+ * Whether `resolveWorkerLimits` should probe the Cloudflare account plan.
+ * The selfhost stage requires Workers Paid, so it skips the throwaway probe
+ * Worker and gets `PAID_WORKER_LIMITS` directly.
  */
-export const appWorkerLimits = (stage: string, selfHostPlan: boolean) => {
-  if (stage === "selfhost") {
-    return {
-      url: false,
-      limits: { cpuMs: 30_000, subrequests: 10_000 },
-    } as const;
-  }
-  return selfHostPlan ? {} : { limits: { cpuMs: 300_000 } };
-};
+export const shouldProbeWorkerLimits = (stage: string, authMode: string) =>
+  stage !== "selfhost" &&
+  (authMode === "cloudflare_access" || authMode === "password");
+
+/**
+ * App Worker URL override. selfhost turns off workers.dev and preview URLs
+ * (`url: false`) and serves only `seo.moreclicks.co.uk`.
+ */
+export const appWorkerUrlOptions = (stage: string) =>
+  stage === "selfhost" ? ({ url: false } as const) : {};
